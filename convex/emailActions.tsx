@@ -247,6 +247,7 @@ export const sendSupportTicketReplyEmail = internalAction({
           ticketSubject={args.ticketSubject}
           messageBody={args.messageBody}
           replyUrl={supportTicketReplyUrl(args.ticketId, args.isAdminRecipient)}
+          isAdminRecipient={args.isAdminRecipient}
         />
       ),
       userId: args.userId,

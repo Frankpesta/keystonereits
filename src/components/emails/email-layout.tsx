@@ -1,4 +1,4 @@
-import { Body, Container, Head, Heading, Hr, Html, Img, Link, Preview, Section, Text } from "@react-email/components";
+import { Body, Button, Container, Head, Heading, Hr, Html, Img, Link, Preview, Section, Text } from "@react-email/components";
 import type { ReactNode } from "react";
 import { getAppUrl } from "./app-url";
 
@@ -26,12 +26,24 @@ export const EMAIL_COLORS = {
 const SANS_FONT = '-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif';
 const SERIF_FONT = 'Georgia,"Times New Roman",serif';
 
+/**
+ * Which sign-in page the layout's "Log in to account" button points at.
+ * `false` hides it — used by OTP emails, where the recipient is already
+ * mid-flow on a page waiting for the code and a second way in only confuses.
+ */
+export type EmailLoginCta = "user" | "admin" | false;
+
+export function loginUrl(audience: "user" | "admin"): string {
+  return `${getAppUrl()}${audience === "admin" ? "/admin/login" : "/login"}`;
+}
+
 export function EmailLayout({
   previewText,
   heading,
   greetingName,
   children,
   isBroadcast = false,
+  loginCta = "user",
 }: {
   previewText: string;
   heading: string;
@@ -39,6 +51,8 @@ export function EmailLayout({
   greetingName?: string;
   children: ReactNode;
   isBroadcast?: boolean;
+  /** Defaults to the user login page. Pass "admin" for admin recipients, or false to hide it. */
+  loginCta?: EmailLoginCta;
 }) {
   return (
     <Html>
@@ -83,6 +97,28 @@ export function EmailLayout({
               {children}
             </div>
           </Section>
+          {loginCta && (
+            <Section style={{ padding: "0 32px 32px" }}>
+              {/* Outlined, not filled, so it never competes with a template's own primary CTA. */}
+              <Button
+                href={loginUrl(loginCta)}
+                style={{
+                  display: "block",
+                  textAlign: "center",
+                  backgroundColor: "#ffffff",
+                  color: EMAIL_COLORS.primary,
+                  border: `1px solid ${EMAIL_COLORS.primary}`,
+                  borderRadius: 6,
+                  padding: "11px 24px",
+                  fontSize: 14,
+                  fontWeight: 600,
+                  textDecoration: "none",
+                }}
+              >
+                Log in to account
+              </Button>
+            </Section>
+          )}
           <Hr style={{ borderColor: EMAIL_COLORS.border, margin: 0 }} />
           <Section style={{ padding: "24px 32px" }}>
             <Text style={{ fontSize: 12, color: EMAIL_COLORS.mutedForeground, margin: "0 0 8px" }}>

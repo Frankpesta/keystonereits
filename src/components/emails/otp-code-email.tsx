@@ -35,7 +35,7 @@ export function OtpCodeEmail({
 }) {
   const { heading, intro } = COPY[purpose];
   return (
-    <EmailLayout previewText={`Your Keystone REIT code is ${code}`} heading={heading} greetingName={firstName}>
+    <EmailLayout previewText={`Your Keystone REIT code is ${code}`} heading={heading} greetingName={firstName} loginCta={false}>
       <Text style={{ margin: "0 0 16px" }}>{intro}</Text>
       <Text
         style={{

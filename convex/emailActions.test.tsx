@@ -4,6 +4,12 @@ import { convexTest } from "convex-test";
 import { internal } from "./_generated/api";
 import schema from "./schema";
 import { convexTestModules } from "./test.setup";
+import { render } from "@react-email/render";
+import type { ReactElement } from "react";
+import { AdminBroadcastEmail } from "../src/components/emails/admin-broadcast-email";
+import { SupportTicketReplyEmail } from "../src/components/emails/support-ticket-reply-email";
+import { OtpCodeEmail } from "../src/components/emails/otp-code-email";
+import { getAppUrl } from "../src/components/emails/app-url";
 
 /**
  * RESEND_API_KEY is intentionally never set in tests — every action below
@@ -184,5 +190,29 @@ describe("emailActions dev-stub fallback", () => {
     });
     const log = await t.run((ctx) => ctx.db.query("emailLog").collect());
     expect(log).toHaveLength(2);
+  });
+});
+
+describe("email layout 'Log in to account' button", () => {
+  async function renderedHtml(element: ReactElement) {
+    return await render(element);
+  }
+
+  it("links user emails to the user login page", async () => {
+    const html = await renderedHtml(<AdminBroadcastEmail subject="Hi" body="Hello" firstName="Jane" />);
+    expect(html).toContain("Log in to account");
+    expect(html).toContain(`href="${getAppUrl()}/login"`);
+  });
+
+  it("links admin-recipient support replies to the admin login page", async () => {
+    const html = await renderedHtml(
+      <SupportTicketReplyEmail recipientName="Ops" ticketSubject="Help" messageBody="Hi" replyUrl="x" isAdminRecipient />
+    );
+    expect(html).toContain(`href="${getAppUrl()}/admin/login"`);
+  });
+
+  it("is hidden on OTP emails", async () => {
+    const html = await renderedHtml(<OtpCodeEmail code="123456" purpose="login_2fa" expiresInMinutes={10} />);
+    expect(html).not.toContain("Log in to account");
   });
 });

@@ -7,14 +7,21 @@ export function SupportTicketReplyEmail({
   ticketSubject,
   messageBody,
   replyUrl,
+  isAdminRecipient = false,
 }: {
   recipientName: string;
   ticketSubject: string;
   messageBody: string;
   replyUrl: string;
+  isAdminRecipient?: boolean;
 }) {
   return (
-    <EmailLayout previewText={`New reply on: ${ticketSubject}`} heading="New reply on your ticket" greetingName={recipientName}>
+    <EmailLayout
+      previewText={`New reply on: ${ticketSubject}`}
+      heading="New reply on your ticket"
+      greetingName={recipientName}
+      loginCta={isAdminRecipient ? "admin" : "user"}
+    >
       <Text style={{ margin: "0 0 16px" }}>
         There&apos;s a new reply on your support ticket <strong>&ldquo;{ticketSubject}&rdquo;</strong>:
       </Text>

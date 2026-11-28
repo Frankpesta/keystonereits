@@ -4,7 +4,7 @@ import { useState, type FormEvent } from "react";
 import { useParams, useRouter } from "next/navigation";
 import { useMutation, useQuery } from "convex/react";
 import { toast } from "sonner";
-import { Loader2Icon } from "lucide-react";
+import { Loader2Icon, MailIcon } from "lucide-react";
 
 import { api } from "@/lib/convex-api";
 import type { Id } from "@/lib/convex-api";
@@ -34,6 +34,104 @@ const CAN_SUSPEND: string[] = ["super", "compliance"];
 const CAN_ADJUST_BALANCE: string[] = ["super", "finance"];
 const CAN_RESET_PASSWORD: string[] = ["super", "compliance"];
 const CAN_DELETE_OR_IMPERSONATE: string[] = ["super"];
+/** Mirrors EMAIL_ROLES in convex/admin/emailCenter.ts — the server enforces it; this only hides the button. */
+const CAN_EMAIL: string[] = ["super", "marketing"];
+
+function SendEmailDialog({
+  userId,
+  firstName,
+  lastName,
+  email,
+}: {
+  userId: Id<"users">;
+  firstName: string;
+  lastName: string;
+  email: string;
+}) {
+  const sessionToken = useSessionToken();
+  const send = useMutation(api.admin.emailCenter.send);
+  const [open, setOpen] = useState(false);
+  const [subject, setSubject] = useState("");
+  const [body, setBody] = useState("");
+  const [submitting, setSubmitting] = useState(false);
+
+  async function handleSubmit(e: FormEvent) {
+    e.preventDefault();
+    if (!subject.trim()) {
+      toast.error("Enter a subject.");
+      return;
+    }
+    if (!body.trim()) {
+      toast.error("Enter a message.");
+      return;
+    }
+    setSubmitting(true);
+    try {
+      await send({ sessionToken, subject, body, target: { mode: "individual", userId } });
+      toast.success(`Email sent to ${email}.`);
+      setOpen(false);
+      setSubject("");
+      setBody("");
+    } catch (err) {
+      toast.error(getConvexErrorMessage(err));
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  return (
+    // Draft is kept on close (unlike the destructive dialogs) so an accidental
+    // click outside doesn't throw away a half-written message.
+    <Dialog open={open} onOpenChange={setOpen}>
+      <DialogTrigger asChild>
+        <Button variant="outline">
+          <MailIcon className="size-4" />
+          Send Email
+        </Button>
+      </DialogTrigger>
+      <DialogContent className="sm:max-w-lg">
+        <DialogHeader>
+          <DialogTitle>Email this user</DialogTitle>
+          <DialogDescription>
+            Sent with the standard Keystone REIT email template, which greets them by first name and includes a
+            &ldquo;Log in to account&rdquo; button. This is audit-logged and recorded in the Email Center history.
+          </DialogDescription>
+        </DialogHeader>
+        <form onSubmit={handleSubmit} className="flex flex-col gap-4">
+          <div className="rounded-lg border p-3 text-sm">
+            To:{" "}
+            <span className="font-medium">
+              {firstName} {lastName}
+            </span>{" "}
+            <span className="text-muted-foreground">({email})</span>
+          </div>
+          <div className="flex flex-col gap-2">
+            <Label htmlFor="user-email-subject">Subject</Label>
+            <Input
+              id="user-email-subject"
+              value={subject}
+              onChange={(e) => setSubject(e.target.value)}
+              maxLength={200}
+            />
+          </div>
+          <div className="flex flex-col gap-2">
+            <Label htmlFor="user-email-body">Message</Label>
+            <Textarea id="user-email-body" rows={8} value={body} onChange={(e) => setBody(e.target.value)} />
+            <p className="text-xs text-muted-foreground">Line breaks are kept as written.</p>
+          </div>
+          <DialogFooter>
+            <Button type="button" variant="ghost" onClick={() => setOpen(false)} disabled={submitting}>
+              Cancel
+            </Button>
+            <Button type="submit" disabled={submitting || !subject.trim() || !body.trim()}>
+              {submitting ? <Loader2Icon className="size-4 animate-spin" /> : "Send Email"}
+            </Button>
+          </DialogFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
+  );
+}
 
 function ImpersonateForm({ userId }: { userId: Id<"users"> }) {
   return (
@@ -409,6 +507,14 @@ export default function AdminUserDetailPage() {
       </div>
 
       <div className="flex flex-wrap gap-2">
+        {admin && CAN_EMAIL.includes(admin.role) && (
+          <SendEmailDialog
+            userId={userId}
+            firstName={detail.user.firstName}
+            lastName={detail.user.lastName}
+            email={detail.user.email}
+          />
+        )}
         {admin && CAN_SUSPEND.includes(admin.role) && (
           <SuspendDialog userId={userId} currentStatus={detail.user.status} />
         )}
