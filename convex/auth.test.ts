@@ -209,32 +209,36 @@ describe("login", () => {
     ).rejects.toThrow();
   });
 
-  it("correct password issues an OTP and returns { ok: true, email }", async () => {
+  it("correct password creates a session directly, with no login OTP", async () => {
     const t = convexTest(schema, convexTestModules);
     await signupAndVerify(t);
+    const otpCountBefore = (await t.run((ctx) => ctx.db.query("otpCodes").collect())).length;
 
     const result = await t.mutation(api.auth.login, {
       email: SIGNUP_ARGS.email,
       password: SIGNUP_ARGS.password,
     });
-    expect(result).toEqual({ ok: true, email: SIGNUP_ARGS.email });
-  });
-
-  it("verifyLoginOtp creates a session on success", async () => {
-    const t = convexTest(schema, convexTestModules);
-    await signupAndVerify(t);
-    await t.mutation(api.auth.login, { email: SIGNUP_ARGS.email, password: SIGNUP_ARGS.password });
-
-    const knownCode = "654321";
-    await plantKnownOtpCode(t, SIGNUP_ARGS.email, knownCode);
-
-    const result = await t.mutation(api.auth.verifyLoginOtp, { email: SIGNUP_ARGS.email, code: knownCode });
     expect(result.ok).toBe(true);
     if (result.ok) {
       const sessions = await t.run((ctx) => ctx.db.query("sessions").collect());
       expect(sessions).toHaveLength(1);
       expect(sessions[0].tokenHash).toBe(await sha256Hex(result.token));
     }
+    const otpCountAfter = (await t.run((ctx) => ctx.db.query("otpCodes").collect())).length;
+    expect(otpCountAfter).toBe(otpCountBefore);
+  });
+
+  it("unverified account is sent back to email verification instead of getting a session", async () => {
+    const t = convexTest(schema, convexTestModules);
+    await t.mutation(api.auth.signup, SIGNUP_ARGS);
+
+    const result = await t.mutation(api.auth.login, {
+      email: SIGNUP_ARGS.email,
+      password: SIGNUP_ARGS.password,
+    });
+    expect(result).toMatchObject({ ok: false, needsEmailVerification: true, email: SIGNUP_ARGS.email });
+    const sessions = await t.run((ctx) => ctx.db.query("sessions").collect());
+    expect(sessions).toHaveLength(0);
   });
 });
 

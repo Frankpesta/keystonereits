@@ -5,11 +5,10 @@ import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { useMutation } from "convex/react";
 import { toast } from "sonner";
 
-import { api } from "@/lib/convex-api";
 import { getConvexErrorMessage } from "@/lib/convex-error";
+import { loginAction } from "../actions";
 import { loginSchema, type LoginInput } from "@/lib/validation/auth";
 import { AuthCard } from "@/components/shared/auth-card";
 import { Button } from "@/components/ui/button";
@@ -25,7 +24,6 @@ import { Input } from "@/components/ui/input";
 
 export function LoginForm() {
   const router = useRouter();
-  const login = useMutation(api.auth.login);
   const [submitting, setSubmitting] = useState(false);
 
   const form = useForm<LoginInput>({
@@ -36,13 +34,16 @@ export function LoginForm() {
   async function onSubmit(values: LoginInput) {
     setSubmitting(true);
     try {
-      const result = await login(values);
-      if (!result.ok) {
+      // On success the action sets the session cookie and redirects to /dashboard.
+      const result = await loginAction(values.email, values.password);
+      if (result?.error) {
         toast.error(result.error);
+        if (result.needsEmailVerification && result.email) {
+          router.push(`/verify-email?email=${encodeURIComponent(result.email)}`);
+          return;
+        }
         setSubmitting(false);
-        return;
       }
-      router.push(`/verify-login?email=${encodeURIComponent(result.email)}`);
     } catch (err) {
       toast.error(getConvexErrorMessage(err));
       setSubmitting(false);

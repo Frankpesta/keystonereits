@@ -21,7 +21,7 @@ import {
  * - Most mutations throw `ConvexError("message")` on failure — safe
  *   whenever nothing meaningful was written before the failure point (pure
  *   validation, a read-only lookup).
- * - `login`, `adminLogin`, `verifySignupOtp`, `verifyLoginOtp`,
+ * - `login`, `adminLogin`, `verifySignupOtp`,
  *   `adminVerifyLoginOtp`, `resetPassword`, `adminResetPassword` instead
  *   return `{ ok: false, error }`. Each of these can fail *after* a write
  *   that must still survive — a login-attempt or OTP-attempt counter. A
@@ -209,58 +209,26 @@ export const login = mutation({
       return { ok: false as const, error: "This account cannot sign in right now. Please contact support." };
     }
 
-    const code = await issueOtp(ctx, { email, purpose: "login_2fa" });
-    await ctx.scheduler.runAfter(0, internal.emailActions.sendOtpEmail, {
-      to: email,
-      code,
-      purpose: "login_2fa",
-      expiresInMinutes: 10,
-      firstName: user.firstName,
-      userId: user._id,
-    });
-
-    return { ok: true as const, email };
-  },
-});
-
-export const resendLoginOtp = mutation({
-  args: { email: v.string() },
-  handler: async (ctx, args) => {
-    const email = args.email.trim().toLowerCase();
-    const user = await ctx.db
-      .query("users")
-      .withIndex("by_email", (q) => q.eq("email", email))
-      .unique();
-    if (!user) throw new ConvexError("Unable to resend code.");
-
-    const code = await issueOtp(ctx, { email, purpose: "login_2fa" });
-    await ctx.scheduler.runAfter(0, internal.emailActions.sendOtpEmail, {
-      to: email,
-      code,
-      purpose: "login_2fa",
-      expiresInMinutes: 10,
-      firstName: user.firstName,
-      userId: user._id,
-    });
-    return { email };
-  },
-});
-
-export const verifyLoginOtp = mutation({
-  args: { email: v.string(), code: v.string() },
-  handler: async (ctx, args) => {
-    const parsed = otpVerifySchema.safeParse(args);
-    if (!parsed.success) throw new ConvexError(firstIssueMessage(parsed.error, "Invalid code."));
-    const { email, code } = parsed.data;
-
-    const user = await ctx.db
-      .query("users")
-      .withIndex("by_email", (q) => q.eq("email", email))
-      .unique();
-    if (!user) return { ok: false as const, error: INVALID_OTP_MESSAGE };
-
-    const otpResult = await verifyAndConsumeOtp(ctx, { email, purpose: "login_2fa", code });
-    if (!otpResult.ok) return { ok: false as const, error: INVALID_OTP_MESSAGE };
+    // Login is password-only (no login OTP). An account whose email was never
+    // verified must finish signup verification first: send a fresh code and
+    // tell the client to route to /verify-email.
+    if (!user.emailVerified) {
+      const code = await issueOtp(ctx, { email, purpose: "signup_verify" });
+      await ctx.scheduler.runAfter(0, internal.emailActions.sendOtpEmail, {
+        to: email,
+        code,
+        purpose: "signup_verify",
+        expiresInMinutes: 10,
+        firstName: user.firstName,
+        userId: user._id,
+      });
+      return {
+        ok: false as const,
+        error: "Please verify your email to continue. We've sent you a new code.",
+        needsEmailVerification: true as const,
+        email,
+      };
+    }
 
     const { token, expiresAt } = await createSession(ctx, {
       subjectId: user._id,

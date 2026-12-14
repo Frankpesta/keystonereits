@@ -9,10 +9,10 @@ import { clearUserSessionCookie, getUserSessionToken, setUserSessionCookie } fro
 /**
  * Only the mutations that establish or destroy a session go through a
  * Server Action (cookies can only be set/read server-side). Every other
- * auth mutation (signup, login step 1, resend, request-reset) is called
- * directly from the client via `useMutation` — no cookie involved yet.
+ * auth mutation (signup, resend, request-reset) is called directly from the
+ * client via `useMutation` — no cookie involved yet.
  *
- * verifySignupOtp/verifyLoginOtp return `{ ok, ... }` rather than throwing
+ * login/verifySignupOtp return `{ ok, ... }` rather than throwing
  * (see convex/auth.ts) so a genuinely-unexpected exception here still means
  * something worth logging, distinct from an ordinary "wrong code".
  */
@@ -28,10 +28,16 @@ export async function verifySignupOtpAction(email: string, code: string) {
   redirect("/dashboard");
 }
 
-export async function verifyLoginOtpAction(email: string, code: string) {
+export async function loginAction(email: string, password: string) {
   try {
-    const result = await convexServerClient().mutation(api.auth.verifyLoginOtp, { email, code });
-    if (!result.ok) return { error: result.error };
+    const result = await convexServerClient().mutation(api.auth.login, { email, password });
+    if (!result.ok) {
+      return {
+        error: result.error,
+        needsEmailVerification: "needsEmailVerification" in result ? result.needsEmailVerification : undefined,
+        email: "email" in result ? result.email : undefined,
+      };
+    }
     await setUserSessionCookie(result.token, result.expiresAt);
   } catch (err) {
     return { error: getConvexErrorMessage(err) };

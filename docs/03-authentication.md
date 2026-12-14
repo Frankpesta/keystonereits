@@ -44,11 +44,12 @@ Flow:
 4. Resend-code affordance with a visible cooldown (e.g. 60s) backed by `expiresAt`.
 
 ### Login (`/login`)
-Email + password → verify hash → if valid, do **not** log in immediately: send a fresh
-OTP (`purpose: "login_2fa"`) and redirect to `/verify-login`, same OTP component reused
-from signup. On success, create session + cookie, redirect to `/dashboard`. This is the
-"OTP code verification" 2FA style the user chose — every login requires the emailed code,
-not just signup.
+Email + password → `loginAction` server action → `auth.login` verifies the hash and, if
+valid, creates the session directly; the action sets the cookie and redirects to
+`/dashboard`. There is **no** login OTP step for users (a "new login" security alert email
+is still sent). If the account's email was never verified, no session is created: a fresh
+`signup_verify` code is sent and the user is routed to `/verify-email`. Admin login still
+requires the emailed OTP (see below).
 
 ### Forgot / Reset password (`/forgot-password`, `/reset-password`)
 Email → OTP (`purpose: "password_reset"`) → code + new password + confirm on one screen →
